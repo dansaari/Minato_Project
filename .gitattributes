@@ -1,0 +1,2 @@
+# Store text with LF line endings so Windows, Linux CI and servers agree.
+* text=auto eol=lf
