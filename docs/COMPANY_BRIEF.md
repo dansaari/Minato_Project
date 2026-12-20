@@ -2,6 +2,8 @@
 
 Prepared 2026-12-15. Save this file as `docs/COMPANY_BRIEF.md` in the monorepo. The kickoff prompt at the end refers back to its sections by name.
 
+> **Corrected 2026-12-15: Phase 1 stores no patient data.** The original brief assumed that a booking-only app stays outside Finland's health-record rules. Research suggests it does not (see "Data scope and compliance stance"). Phase 1 now shows open times and sends patients to the provider's own booking page or phone. Full booking moves to a later phase. The kickoff prompt below is kept as it was first used. Wherever this brief still describes patients booking inside our product, this note wins.
+
 ## Mission and locked-in decisions
 
 Independent doctors, dentists, psychologists, physiotherapists and chiropractors in Helsinki, Espoo and Vantaa get a shared booking and practice tool that fills their spare capacity; patients get one place to find real, bookable availability across specialties. The MVP deliberately avoids the two things that make healthcare software slow to ship: clinical data handling and payment processing. Those come later, once the simpler version has proven itself.
@@ -10,7 +12,7 @@ Independent doctors, dentists, psychologists, physiotherapists and chiropractors
 | --- | --- |
 | Launch cities | Helsinki, then Espoo, then Vantaa, in that order |
 | Specialties at launch | Doctors, dentists, psychologists, physiotherapists, chiropractors, all five from the start |
-| Patient data | Booking/scheduling only: name, contact, appointment time, provider, specialty. No clinical notes, diagnoses or health history |
+| Patient data | None in Phase 1: patients book through the provider's own system or by phone. Full booking comes later, built to health-record rules. Never clinical notes, diagnoses or health history |
 | Tech stack | FastAPI + PostgreSQL + React by default; an agent may propose and justify an alternative in writing |
 | Agent model | Claude Code's native sub-agents (`.claude/agents/`) plus custom Skills for recurring tasks |
 | Repos | One private monorepo for code (personal GitHub); a separate private repo for business/financial documents |
@@ -33,7 +35,7 @@ Default stack: FastAPI (Python) backend, PostgreSQL database, React frontend.
 
 The architecture agent may propose a different stack if it writes a one-page, reviewable justification before any code is written, for example Django instead of FastAPI if its built-in admin panel saves real time on provider-onboarding tools. The default above stands until that PR is merged.
 
-Data flow in one sentence: a patient browses availability (React reads from FastAPI), books a slot (FastAPI writes to Postgres inside a transaction that locks the slot), and a provider manages their own calendar through the same API on provider-only screens.
+Data flow in one sentence: a provider publishes open times on provider-only screens (FastAPI writes to Postgres), a patient browses them (React reads from FastAPI), and the patient then follows a link or calls the provider to book.
 
 ## Repo and GitHub structure
 
@@ -51,9 +53,9 @@ Ten sub-agents, each a file in `.claude/agents/`, each scoped to one job and one
 | File | Role | Scope |
 | --- | --- | --- |
 | `architect.md` | Architecture & backend lead | Designs schema/API, writes backend code, proposes stack changes with written justification |
-| `frontend.md` | Frontend engineer | Builds the React app: booking calendar, provider admin screens |
+| `frontend.md` | Frontend engineer | Builds the React app: public search for open times, provider admin screens |
 | `data-engineer.md` | Database & analytics engineer | Owns migrations, the analytics pipeline, weekly KPI queries |
-| `qa.md` | QA / test engineer | Writes and runs automated tests; blocks PRs that weaken coverage of booking-critical paths |
+| `qa.md` | QA / test engineer | Writes and runs automated tests; blocks PRs that weaken coverage of the critical paths listed in `qa.md` |
 | `devops.md` | DevOps / release engineer | CI/CD, deployment scripts, monitoring, backups |
 | `security-compliance.md` | Security & compliance reviewer | Runs the GDPR checklist on every PR touching personal data; flags clinical-data scope creep |
 | `brand-design.md` | Brand & product design | Logo, visual identity, UI mockups |
@@ -77,7 +79,7 @@ Skills live in `.claude/skills/<name>/SKILL.md`. Build them progressively, only 
 
 - `branding`: adapted from the idea in kaankiziltug/logo-design-skill; generates logo/colour/name options for review, never auto-applied
 - `provider-outreach`: drafts recruitment emails and call scripts per specialty and city, in Finnish and English
-- `weekly-kpi-report`: pulls bookings/signups/churn from Postgres and writes a short report in teaching style explaining what moved and why
+- `weekly-kpi-report`: pulls provider signups, churn and daily totals from Postgres and writes a short report in teaching style explaining what moved and why
 
 **Build with caution, later, if at all**
 
@@ -95,7 +97,7 @@ Everything ships through a pull request; the founder is the only merge button, a
 
 **Ask-first list.** An agent stops and asks before doing any of these, and never does them unattended:
 
-- Database schema changes touching patient-identifying fields
+- Adding any patient data, in the database, logs or a third-party service
 - Adding any new category of stored data (especially anything that could be clinical)
 - Payment or billing integration
 - Production deployment
@@ -155,7 +157,7 @@ Claude is the main agent: the default orchestrator and the default worker. Other
 
 **Task routing.** Well-specified, bounded, testable work can go to an autonomous agent. Ambiguous, architectural or high-tier work goes to the strongest model with close review from the founder. Tickets are GitHub issues with: goal, acceptance criteria, files in scope, required tests, out of scope.
 
-**Big decisions.** For something like the architecture, have two agents write independent proposals without seeing each other's, then compare them.
+**Big decisions.** For something like the architecture, the agent writes one proposal that includes the two or three options it rejected and why. A second agent with fresh context then critiques it, told to argue against it. The founder decides with both documents in front of them. A second independent proposal is reserved for hard-to-reverse choices (the booking schema, hosting), and each of the two agents gets a different goal, such as simplest thing that works versus built to scale. Two proposals with the same goal from the same model family mostly agree and add little.
 
 **Hard limits for every external agent.**
 
@@ -165,25 +167,34 @@ Claude is the main agent: the default orchestrator and the default worker. Other
 
 ## Data scope and compliance stance
 
-The MVP stores booking metadata only, never clinical information, which keeps the business out of Finland's stricter health-data rules until it has proven it's worth the extra weight.
+Phase 1 stores no patient data at all, which is meant to keep the business out of Finland's health-record rules until demand is proven.
 
-**Stored:** patient name, contact (email/phone), appointment date and time, which provider, which specialty, booking status (confirmed/cancelled).
+**Stored:** provider names, practice addresses, booking links and phone numbers, login emails, open times, and daily totals per provider, such as times published, times filled and links followed.
 
-**Explicitly not stored in the MVP:** diagnoses, symptoms, treatment notes, prescriptions, referral letters, insurance or Kela claim details.
+**Not stored:** anything about a patient, including name, contact details, appointments, or who looked at which provider. Diagnoses, symptoms, treatment notes, prescriptions, referral letters, and insurance or Kela details stay out in every phase covered by this brief.
 
-Why this line matters: once clinical data is stored, Finland's Act on Electronic Processing of Client Data in Healthcare and Social Welfare and the Kanta national health-record system come into play. A booking-only app is still subject to GDPR, since it holds personal data, but not that heavier regime.
+Why the line moved: bookings themselves appear to be regulated, even without clinical notes.
 
-Baseline GDPR steps the security-compliance agent must have in place before any real patient data is collected: a plain-language privacy policy, a clear lawful basis and consent step at booking, encryption in transit and at rest, a data retention and deletion policy, and hosting inside the EU.
+- The Deputy Data Protection Ombudsman's [decision TSV/3/2019](https://www.edilex.fi/tsv/20232003) (4 December 2023) treats healthcare booking data as health data and as patient records, and requires booking users to be reliably identified.
+- The [Client Data Act 703/2023](https://laki.ai/fi/lainsaadanto/saadoskokoelma/2023/703) sets a 12-year retention time for appointment documents. Its section 102 set 1 October 2026 as the deadline for healthcare providers to start storing them in Kanta, the national health-record system.
+- Systems that process patient documents must be [registered before use](https://lvv.fi/en/healthcare-and-social-welfare/registration-of-information-systems).
 
-This is not legal advice, and no agent's output on this topic is either. Before onboarding real patients, have an actual lawyer confirm that the booking-only scope keeps the business outside Kanta and health-record obligations in Finland.
+This comes from the act's original 2023 text and has not been checked by a lawyer. GDPR still applies in Phase 1, because providers are people and visitors have network addresses.
+
+**Before full booking is built**, a lawyer must confirm who is the data controller, how patients must be identified, which providers must use Kanta, how long bookings are kept, and how our system must be classified and registered.
+
+Before Phase 1 opens to the public, the site needs a plain-language privacy notice, encryption, a retention policy and EU hosting. Baseline GDPR steps the security-compliance agent must have in place before any real patient data is collected: a plain-language privacy policy, a clear lawful basis and consent step at booking, encryption in transit and at rest, a data retention and deletion policy, and hosting inside the EU.
+
+This is not legal advice, and no agent's output on this topic is either. Before the pilot, have an actual lawyer confirm that the no-patient-data version stays outside Kanta and health-record obligations in Finland.
 
 ## Roadmap and phases
 
 | Phase | Goal | Gate to move on |
 | --- | --- | --- |
 | 0. Setup | Repos, AGENTS.md, agents and skills scaffolded | AGENTS.md merged; dev environment runs locally |
-| 1. MVP build | Booking flow for all five specialties, provider admin panel, availability calendar, Helsinki-only data | A real provider in Helsinki can list availability and a test booking works end-to-end |
-| 2. Helsinki pilot | Onboard 10-20 real independent providers across the five specialties | Providers are getting bookings they'd keep paying for; patients are finding real availability |
+| 1. MVP build | Searchable open times for all five specialties, provider admin panel, Helsinki-only data. No patient data | A real provider in Helsinki can list open times, and a visitor can get from a time to that provider's own booking page or phone |
+| 2. Helsinki pilot | Onboard 10-20 real independent providers across the five specialties | Providers say we fill slots they'd keep paying for; listed times are really free when patients try them |
+| 2b. Full booking | Patients book inside our product, built to health-record rules | Pilot shows demand, and a lawyer has confirmed the requirements listed under Data scope |
 | 3. Espoo + Vantaa | Expand geography once Helsinki retention looks real | A clear signal from the pilot on which specialty and which providers want to keep paying |
 | 4. Payer conversations (parallel, slower) | Approach one insurer or wellbeing county about routing patients to spare capacity in the network | Any real interest. This is the path to something bigger than a subscription-fee tool |
 | 5. Scale decision | More Finnish cities, Sweden, or deeper per-provider software (billing, Kela/insurer claims) | Revenue and retention data from phases 2-4 tell you which |
@@ -240,4 +251,4 @@ go. Explain the reasoning in pull request descriptions and docs, not just the re
 - Hosting provider and budget (needs an EU-region host; the architecture PR should weigh VPS vs. a managed platform)
 - When, if ever, to build the competitive-research skill, and how tightly to scope it
 - Whether to form a Finnish company (toiminimi vs. osakeyhtiö) before or after the Helsinki pilot: a question for an accountant or lawyer, not an agent
-- Pricing model for providers (flat monthly fee vs. per-booking): revisit once the architecture PR and pilot numbers exist
+- Pricing model for providers (flat monthly fee vs. per-booking; Phase 1 cannot measure bookings, so per-booking pricing would have to wait): revisit once the architecture PR and pilot numbers exist

@@ -2,4 +2,4 @@
 
 Working title; the company name is not chosen yet.
 
-A shared booking tool for independent doctors, dentists, psychologists, physiotherapists and chiropractors in Helsinki, Espoo and Vantaa. Start with [the company brief](docs/COMPANY_BRIEF.md).
+Shows open appointment times at independent doctors, dentists, psychologists, physiotherapists and chiropractors in Helsinki, Espoo and Vantaa. Patients then book with the provider directly. Start with [the company brief](docs/COMPANY_BRIEF.md).
